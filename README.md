@@ -35,12 +35,12 @@ npm install
 Create a local `.env` file in the project root. Do not commit it:
 
 ```dotenv
-DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/study_mate?schema=public"
+DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/replace-with-db-name?schema=public"
 AUTH_ACCESS_TOKEN_SECRET="replace-with-a-random-secret-at-least-32-bytes-long"
-GEMINI_API_KEY="your-gemini-api-key"
-OLLAMA_HOST="http://127.0.0.1:11434"
-PORT=3000
-CORS_ORIGINS="http://localhost:5173"
+GEMINI_API_KEY="replace-with-your-gemini-api-key"
+OLLAMA_HOST="replace-with-your-ollama-local-url"
+PORT="replace-with-your-backend-port"
+CORS_ORIGINS="replace-with-your-frontend-local-url"
 ```
 
 `DATABASE_URL` and `AUTH_ACCESS_TOKEN_SECRET` are required for normal operation.
