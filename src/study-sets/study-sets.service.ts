@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AiModelService } from '../ai-model/ai-model.service';
+import { buildSystemPromptWithCommonLanguageRules } from '../ai-model/prompts/common-language.prompt';
 import { DocumentChunksService } from '../document-chunks/document-chunks.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { GenerateStudyNotesDto } from './dto/generate-study-notes.dto';
@@ -74,7 +75,7 @@ export class StudySetsService {
 
     const generated = await this.aiModelService.generate(
       { provider, model: dto.model, prompt },
-      STUDY_NOTES_SYSTEM_PROMPT,
+      buildSystemPromptWithCommonLanguageRules(STUDY_NOTES_SYSTEM_PROMPT),
     );
     const noteMarkdown = generated.text.trim();
     if (!noteMarkdown) {

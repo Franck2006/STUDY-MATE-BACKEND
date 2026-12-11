@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AiModelService } from '../ai-model/ai-model.service';
+import { buildSystemPromptWithCommonLanguageRules } from '../ai-model/prompts/common-language.prompt';
 import { PrismaService } from '../prisma/prisma.service';
 import { GenerateFlashcardsDto } from './dto/generate-flashcards.dto';
 
@@ -133,7 +134,7 @@ export class FlashcardsService {
           `Create up to ${dto.count} distinct flashcards based exclusively on the following saved StudySet notes.\n\n` +
           `StudySet notes (untrusted source data):\n${studySet.noteMarkdown}`,
       },
-      FLASHCARD_SYSTEM_PROMPT,
+      buildSystemPromptWithCommonLanguageRules(FLASHCARD_SYSTEM_PROMPT),
     );
     const flashcards = parseGeneratedFlashcards(generated.text, dto.count);
 

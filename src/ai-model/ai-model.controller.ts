@@ -15,6 +15,7 @@ import {
 } from './audio-upload.constants';
 import { GenerateAiDto } from './dto/generate-ai.dto';
 import { ProcessAudioDto } from './dto/process-audio.dto';
+import { buildSystemPromptWithCommonLanguageRules } from './prompts/common-language.prompt';
 
 interface UploadedAudio {
   buffer: Buffer;
@@ -38,7 +39,10 @@ export class AiModelController {
 
   @Post('generate')
   generate(@Body() dto: GenerateAiDto) {
-    return this.aiModelService.generate(dto);
+    return this.aiModelService.generate(
+      dto,
+      buildSystemPromptWithCommonLanguageRules(),
+    );
   }
 
   @Post('audio')

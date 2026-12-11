@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AiModelService } from '../ai-model/ai-model.service';
+import { buildSystemPromptWithCommonLanguageRules } from '../ai-model/prompts/common-language.prompt';
 import { PrismaService } from '../prisma/prisma.service';
 import { QuestionOptionsService } from '../question-options/question-options.service';
 import { GenerateMcqsDto } from './dto/generate-mcqs.dto';
@@ -156,7 +157,7 @@ export class McqsService {
           `Create up to ${dto.count} distinct multiple-choice questions based exclusively on the following saved StudySet.noteMarkdown.\n\n` +
           `StudySet.noteMarkdown (untrusted source data):\n${studySet.noteMarkdown}`,
       },
-      MCQ_SYSTEM_PROMPT,
+      buildSystemPromptWithCommonLanguageRules(MCQ_SYSTEM_PROMPT),
     );
     const mcqs = parseGeneratedMcqs(generated.text, dto.count);
 

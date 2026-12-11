@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InputType, MessageRole } from '../../generated/prisma/enums';
 import { AiModelService } from '../ai-model/ai-model.service';
+import { buildSystemPromptWithCommonLanguageRules } from '../ai-model/prompts/common-language.prompt';
 import { DocumentChunksService } from '../document-chunks/document-chunks.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SendChatMessageDto } from './dto/send-chat-message.dto';
@@ -134,7 +135,7 @@ export class MessagesService {
     try {
       result = await this.aiModelService.generate(
         { provider, model: dto.model, prompt },
-        CHAT_SYSTEM_PROMPT,
+        buildSystemPromptWithCommonLanguageRules(CHAT_SYSTEM_PROMPT),
       );
     } catch (error) {
       throw new ServiceUnavailableException(

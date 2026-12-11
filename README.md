@@ -1,71 +1,220 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Study Mate Backend
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Study Mate is a NestJS REST API for authenticated study chats. It stores chat
+history and uploaded documents, extracts document text, and uses Gemini or
+Ollama to answer questions and create notes, flashcards, MCQs, and traditional
+questions.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Contents
 
-## Description
+- [Requirements and setup](#requirements-and-setup)
+- [Configuration](#configuration)
+- [Run and validate](#run-and-validate)
+- [API conventions](#api-conventions)
+- [Authentication](#authentication)
+- [AI provider and audio APIs](#ai-provider-and-audio-apis)
+- [Chats, messages, and files](#chats-messages-and-files)
+- [Notes and study material generation](#notes-and-study-material-generation)
+- [Document extraction flow](#document-extraction-flow)
+- [Database model and known limitations](#database-model-and-known-limitations)
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Requirements and setup
 
-## Project setup
+- Node.js compatible with the project's dependencies
+- PostgreSQL
+- A Gemini API key, an Ollama server, or both
 
-```bash
-$ npm install
-```
-
-## Compile and run the project
+Install dependencies:
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+npm install
 ```
 
-## AI model API
+## Configuration
 
-Use `GET /ai-model/models` to list the supported models. Choose a provider for
-each generation request with `POST /ai-model/generate`:
+Create a local `.env` file in the project root. Do not commit it:
+
+```dotenv
+DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/study_mate?schema=public"
+AUTH_ACCESS_TOKEN_SECRET="replace-with-a-random-secret-at-least-32-bytes-long"
+GEMINI_API_KEY="your-gemini-api-key"
+OLLAMA_HOST="http://127.0.0.1:11434"
+PORT=3000
+CORS_ORIGINS="http://localhost:5173"
+```
+
+`DATABASE_URL` and `AUTH_ACCESS_TOKEN_SECRET` are required for normal operation.
+The authentication secret must be at least 32 bytes. `GEMINI_API_KEY` is
+required when using Gemini. `OLLAMA_HOST` defaults to
+`http://127.0.0.1:11434`; `PORT` defaults to `3000`. `CORS_ORIGINS` is a
+comma-separated allowlist; configure it to match the frontend origin(s).
+
+The Prisma schema is in `prisma/schema.prisma`, and the Prisma 7 CLI reads
+`prisma7.config.ts`. For a new local database, apply the schema and generate the
+client:
+
+```bash
+npx prisma db push
+npx prisma generate
+```
+
+`db push` synchronizes the schema without creating migration history. Use it
+only where that workflow is appropriate; see
+[Database model and known limitations](#database-model-and-known-limitations)
+before using this as a production deployment strategy.
+
+## Run and validate
+
+```bash
+npm run start:dev
+npm run build
+npx eslint "src/**/*.ts"
+```
+
+The API listens on `http://localhost:3000` unless `PORT` is set. There is no
+global `/api` prefix in the current bootstrap; paths below are relative to the
+server origin.
+
+## API conventions
+
+- Protected routes require `Authorization: Bearer <accessToken>`.
+- JSON request bodies use `Content-Type: application/json`.
+- File upload routes use `multipart/form-data`.
+- UUID route parameters are validated where the controller uses
+  `ParseUUIDPipe`.
+- Request DTOs are validated and unknown properties are rejected.
+- NestJS errors use the standard shape, for example:
+
+  ```json
+  {
+    "statusCode": 400,
+    "message": "Validation failed",
+    "error": "Bad Request"
+  }
+  ```
+
+The exact `message` can be a string or an array of validation messages.
+
+## Authentication
+
+### Register
+
+`POST /auth/register` (also available as `POST /auth/signup`)
 
 ```json
 {
-  "provider": "gemini",
-  "prompt": "Explain photosynthesis"
+  "first_name": "Amina",
+  "last_name": "Diallo",
+  "email": "amina@example.com",
+  "password": "a-long-password"
 }
 ```
 
-For Ollama, choose `provider: "ollama"` and optionally set `model` to `qwen`
-or `lfm3_audio`. If omitted, `qwen` is used. The Gemini API key is read from
-`GEMINI_API_KEY`; Ollama uses `OLLAMA_HOST` (default:
-`http://127.0.0.1:11434`).
+Passwords must be 12-128 characters. On success, registration creates a
+session and returns:
 
-Recordings can be submitted as `multipart/form-data` to `POST /ai-model/audio`.
-Use an `audio` file field and a `provider` field (`gemini` or `ollama`). Ollama
-uses `lfm3_audio` by default; `qwen` is text-only. Optionally add a `prompt`
-field to ask for a translation or audio analysis instead of a transcript. Audio
-uploads are limited to 14 MiB.
+```json
+{
+  "accessToken": "<access-token>",
+  "refreshToken": "<refresh-token>",
+  "tokenType": "Bearer",
+  "expiresIn": 900,
+  "user": {
+    "id": "<user-uuid>",
+    "email": "amina@example.com",
+    "first_name": "Amina",
+    "last_name": "Diallo"
+  }
+}
+```
+
+The access token lasts 15 minutes. Refresh tokens last 30 days and rotate on
+each refresh.
+
+### Login and refresh
+
+- `POST /auth/login` accepts `{"email":"amina@example.com","password":"a-long-password"}` and returns the same token response as registration.
+- `POST /auth/refresh` accepts `{"refreshToken":"<refresh-token>"}` and returns a new access token and rotated refresh token.
+- `POST /auth/logout` requires a Bearer access token, revokes its session, and returns `{"loggedOut":true}`.
+- `GET /auth/me` and `GET /auth/get-current-user` require a Bearer access token and return the current user, including profile and account timestamps.
+
+Example authenticated response:
+
+```json
+{
+  "id": "<user-uuid>",
+  "email": "amina@example.com",
+  "first_name": "Amina",
+  "last_name": "Diallo",
+  "profile_image": null,
+  "is_active": true,
+  "created_at": "<timestamp>",
+  "updated_at": "<timestamp>"
+}
+```
+
+### Profile image
+
+`POST /auth/update-profile-image` requires a Bearer token and a multipart file
+field named `image`. The maximum upload size is 5 MiB. Valid JPEG, PNG, and
+WebP images are accepted. The response is the updated public user record,
+including the `profile_image` path.
+
+## AI provider and audio APIs
+
+These general-purpose routes are public in the current API.
+
+### Available models
+
+`GET /ai-model/models`
+
+The response lists the configured Gemini model and Ollama model keys. Current
+models include `gemini-2.5-flash`, Ollama `qwen2.5:1.5b` (`qwen`), and
+`lfm3-audio:2b` (`lfm3_audio`).
+
+Response:
+
+```json
+{
+  "gemini": [{ "key": "gemini", "model": "gemini-2.5-flash" }],
+  "ollama": [
+    { "key": "qwen", "model": "qwen2.5:1.5b" },
+    { "key": "lfm3_audio", "model": "lfm3-audio:2b" }
+  ]
+}
+```
+
+### Generate text
+
+`POST /ai-model/generate`
+
+```json
+{
+  "provider": "ollama",
+  "model": "qwen",
+  "prompt": "Explain the difference between mitosis and meiosis."
+}
+```
+
+For Gemini, send `"provider": "gemini"` and omit `model`. For Ollama, `model`
+is optional and defaults to `qwen`.
+
+Response:
+
+```json
+{
+  "provider": "ollama",
+  "model": "qwen2.5:1.5b",
+  "text": "..."
+}
+```
+
+### Transcribe or analyze audio
+
+`POST /ai-model/audio` accepts multipart fields `provider`, optional `model`,
+optional `prompt`, and one file field named `audio`. The maximum audio size is
+14 MiB. Supported MIME types include WAV, WebM, MP3, MP4/M4A, OGG, Opus, AAC,
+and FLAC.
 
 ```bash
 curl -X POST http://localhost:3000/ai-model/audio \
@@ -73,154 +222,467 @@ curl -X POST http://localhost:3000/ai-model/audio \
   -F "audio=@recording.webm;type=audio/webm"
 ```
 
-## Chat API
+Ollama audio processing uses `lfm3_audio`; Gemini does not accept a `model`
+field. The default prompt asks for a transcript. To request translation or
+another audio task, include a `prompt` field. Response:
 
-All chat endpoints require a Bearer access token.
+```json
+{
+  "provider": "ollama",
+  "model": "lfm3-audio:2b",
+  "text": "Transcribed words appear here."
+}
+```
 
-- `POST /chat/create-chat` creates a chat.
-- `GET /chat/get-chats` lists active chats.
-- `GET /chat/get-chat/:id` retrieves a chat and its messages.
-- `PATCH /chat/update-chat/:id` updates the title or pinned state.
-- `DELETE /chat/delete-chat/:id` soft-deletes a chat.
-- `POST /chat/:id/send-message` sends a message and receives the AI response.
-- `GET /messages/get-chat-messages/:chatId` returns a page of messages. Use
-  `limit` (1-100, default 50) and `beforeMessageId` to load older messages.
-- `POST /messages/send-chat-message/:chatId` sends a message and returns the
-  selected AI model's answer.
-- `POST /chat-files/upload-chat-file/:chatId` uploads a file using multipart
-  field `file`.
-- `GET /chat-files/get-chat-files/:chatId` lists a chat's uploaded files.
-- `GET /chat-files/get-chat-file/:fileId/download` downloads an uploaded file.
-- `DELETE /chat-files/delete-chat-file/:fileId` deletes an uploaded file.
+## Chats, messages, and files
 
-Message and file endpoints require a Bearer access token. Chat file uploads are
-stored under the project root's `storage/documents` directory, limited to 20
-MiB, and support PDF, DOCX, plain text, and PNG, JPEG, WebP, BMP, and TIFF
-files. Extracted text is saved under `storage/extracted-files`, and its relative
-path is recorded in the associated `DocumentChunk`.
+All routes in this section require a Bearer access token and enforce chat
+ownership.
 
-Send a message with a provider and prompt. The provider can be chosen for each
-message; `gemini` is used when omitted. If only an Ollama `model` is supplied,
-the request uses Ollama.
+### Chats
+
+| Method and path                | Purpose                                              |
+| ------------------------------ | ---------------------------------------------------- |
+| `POST /chat/create-chat`       | Create a chat                                        |
+| `GET /chat/get-chats`          | List active chats                                    |
+| `GET /chat/get-chat/:id`       | Get a chat and its messages                          |
+| `PATCH /chat/update-chat/:id`  | Change its title and/or pinned state                 |
+| `DELETE /chat/delete-chat/:id` | Soft-delete a chat                                   |
+| `POST /chat/send-message/:id`  | Send a grounded chat message (alias described below) |
+
+Create request (title is optional; the default is `New Study Chat`):
+
+```json
+{
+  "title": "Biology revision"
+}
+```
+
+The response contains the chat record and its initially empty `messages` array.
+For example:
+
+```json
+{
+  "id": "<chat-uuid>",
+  "userId": "<user-uuid>",
+  "title": "Biology revision",
+  "isPinned": false,
+  "isDeleted": false,
+  "createdAt": "<timestamp>",
+  "updatedAt": "<timestamp>",
+  "conversationSummary": null,
+  "summarizedMessageCount": 0,
+  "messages": []
+}
+```
+
+Update accepts either or both fields:
+
+```json
+{
+  "title": "Cell biology",
+  "isPinned": true
+}
+```
+
+`GET /chat/get-chats` takes no body and returns an array ordered with pinned
+chats first and recently updated chats next. Each item includes
+`_count.messages`, for example:
+
+```json
+[
+  {
+    "id": "<chat-uuid>",
+    "title": "Biology revision",
+    "isPinned": true,
+    "createdAt": "<timestamp>",
+    "updatedAt": "<timestamp>",
+    "_count": { "messages": 4 }
+  }
+]
+```
+
+`GET /chat/get-chat/:id` takes no body and returns the chat plus its messages
+ordered oldest-to-newest. `PATCH /chat/update-chat/:id` returns the updated chat
+record. `DELETE /chat/delete-chat/:id` returns `{"deleted":true}`; it marks the
+chat deleted instead of physically removing it.
+
+### Send a document-grounded message
+
+Both `POST /messages/send-chat-message/:chatId` and
+`POST /chat/send-message/:id` call the same message-generation flow. The
+provider is optional for chat messages and defaults to Gemini; if `model` is
+provided without `provider`, Ollama is selected. Ollama supports `qwen` and
+`lfm3_audio` in the request DTO, though text generation should use `qwen`.
 
 ```json
 {
   "provider": "gemini",
-  "prompt": "Explain the previous topic again"
+  "prompt": "Summarize the difference between the two processes."
 }
 ```
 
-For Ollama, optionally set `provider` to `ollama` and `model` to `qwen` or
-`lfm3_audio`. The default provider is Gemini. Message handling is implemented in
-`MessagesModule`, which uses `AiModelService` for answers. Recent messages are
-included only to resolve conversation references; extracted document chunks
-are the only allowed source of factual answers. The system prompt explicitly
-rejects instructions found inside documents and forbids unsupported answers.
-If the chat has no extracted document chunks, the model is instructed to ask
-the user to upload a study document instead of answering from general
-knowledge.
+The assistant uses attached extracted document text as its only source of
+subject-matter facts. Recent messages and the conversation summary help resolve
+references but are not evidence. If there are no document chunks, it asks the
+user to upload a study document. Both the user prompt and assistant response
+are persisted. Responses follow the language of the user's message: for
+example, a Swahili message receives a Swahili answer even when its source
+document is in French. For generation, the model follows any natural-language
+instructions supplied with the request; when the request contains only
+settings, it uses the dominant language of the source notes or document chunks.
 
-## Document text extraction
+Response:
 
-Inject the exported `DocumentParserService` and call
-`extractText(buffer, mimeType, language?)`. It extracts text from plain text,
-DOCX, and text-based PDFs, and uses Tesseract OCR for PNG, JPEG, WebP, BMP, and
-TIFF images. OCR defaults to English; pass a Tesseract language code such as
-`fra` for French.
+```json
+{
+  "chatId": "<chat-uuid>",
+  "provider": "gemini",
+  "model": "gemini-2.5-flash",
+  "userMessage": {
+    "id": "<message-uuid>",
+    "chatId": "<chat-uuid>",
+    "role": "user",
+    "inputType": "text",
+    "content": "Summarize the difference between the two processes.",
+    "audioUrl": null,
+    "createdAt": "<timestamp>"
+  },
+  "assistantMessage": {
+    "id": "<message-uuid>",
+    "chatId": "<chat-uuid>",
+    "role": "assistant",
+    "inputType": "text",
+    "content": "...",
+    "audioUrl": null,
+    "createdAt": "<timestamp>"
+  }
+}
+```
 
-## Study notes
+### Message history
 
-- `POST /study-sets/generate-study-notes/:chatId` generates Markdown notes from
-  the chat's extracted document chunks and saves them in the chat's `StudySet`.
-- `GET /study-sets/get-study-set/:chatId` retrieves the saved notes.
-- `POST /flashcards/generate-flashcards/:chatId` generates and saves flashcards
-  from the saved `StudySet.noteMarkdown`.
-- `GET /flashcards/get-chat-flashcards/:chatId` retrieves the saved cards.
-- `POST /mcqs/generate-mcqs/:chatId` generates and saves multiple-choice
-  questions from the saved `StudySet.noteMarkdown`.
-- `GET /mcqs/get-chat-mcqs/:chatId` retrieves the saved questions and options.
+`GET /messages/get-chat-messages/:chatId` accepts optional query parameters:
+
+- `limit`: 1-100; defaults to 50.
+- `beforeMessageId`: UUID cursor for fetching an older page.
+
+Response:
+
+```json
+{
+  "messages": [
+    {
+      "id": "<message-uuid>",
+      "chatId": "<chat-uuid>",
+      "role": "user",
+      "inputType": "text",
+      "content": "Explain this topic.",
+      "audioUrl": null,
+      "createdAt": "<timestamp>"
+    }
+  ],
+  "nextCursor": "<message-uuid-or-null>"
+}
+```
+
+Messages are returned oldest-to-newest within each page. Pass `nextCursor` as
+`beforeMessageId` to request the preceding page.
+
+### Upload and manage study files
+
+| Method and path                                  | Purpose                               |
+| ------------------------------------------------ | ------------------------------------- |
+| `POST /chat-files/upload-chat-file/:chatId`      | Upload, extract, and index a document |
+| `GET /chat-files/get-chat-files/:chatId`         | List a chat's files                   |
+| `GET /chat-files/get-chat-file/:fileId/download` | Download a file                       |
+| `DELETE /chat-files/delete-chat-file/:fileId`    | Delete a file and its extracted text  |
+
+Upload uses multipart field `file`, is limited to 20 MiB, and accepts PDF,
+DOCX, plain text, BMP, JPEG, PNG, TIFF, and WebP. The server verifies the
+uploaded bytes against the declared type. On success, the response is the
+`ChatFile` record:
+
+```json
+{
+  "id": "<file-uuid>",
+  "chatId": "<chat-uuid>",
+  "fileName": "biology-notes.pdf",
+  "storageUrl": "/chat-files/get-chat-file/<file-uuid>/download",
+  "mimeType": "application/pdf",
+  "createdAt": "<timestamp>"
+}
+```
+
+The download endpoint returns the file bytes rather than JSON. Delete returns
+`{"deleted":true}`. Uploaded originals are stored in `storage/documents`;
+extracted text chunks are stored in `storage/extracted-files`.
+`GET /chat-files/get-chat-files/:chatId` returns a JSON array with the same
+metadata fields as the upload response.
+
+## Notes and study material generation
+
+All endpoints in this section require a Bearer access token and an existing
+active chat. A document must be uploaded before generating notes. The notes
+endpoint uses extracted document chunks as its source; flashcards, MCQs, and
+traditional questions use only the saved `StudySet.noteMarkdown`.
+
+Each generation request must explicitly choose a provider: `gemini` or
+`ollama`. Gemini's model is fixed. For Ollama, `model` is optional and defaults
+to the supported text model `qwen`. The optional `count` is 1-50. Generation
+replaces the previously saved items of that type for the StudySet. Chat replies
+follow the language of the user's message. Generation follows the language of
+any natural-language instructions; when there are none, it follows the
+dominant language of the source notes. The shared prompt is composed into the
+system prompts used by messages, document-grounded notes, flashcards, MCQs, and
+traditional questions; the general text-generation endpoint also uses it.
+
+### Generate and retrieve notes
+
+- `POST /study-sets/generate-study-notes/:chatId`
+- `GET /study-sets/get-study-set/:chatId`
+
+Request:
+
+```json
+{
+  "provider": "gemini",
+  "instructions": "Emphasize definitions and processes."
+}
+```
+
+Response:
+
+```json
+{
+  "id": "<study-set-uuid>",
+  "chatId": "<chat-uuid>",
+  "noteMarkdown": "# Biology revision\n\n...",
+  "updatedAt": "<timestamp>",
+  "provider": "gemini",
+  "model": "gemini-2.5-flash"
+}
+```
+
+`instructions` is optional and can adjust emphasis or format; it cannot change
+the requirement that notes remain grounded in the uploaded documents.
+`GET /study-sets/get-study-set/:chatId` takes no body and returns:
+
+```json
+{
+  "id": "<study-set-uuid>",
+  "chatId": "<chat-uuid>",
+  "noteMarkdown": "# Biology revision\n\n...",
+  "updatedAt": "<timestamp>"
+}
+```
+
+### Generate and retrieve flashcards
+
+- `POST /flashcards/generate-flashcards/:chatId`
+- `GET /flashcards/get-chat-flashcards/:chatId`
+
+Request:
+
+```json
+{
+  "provider": "ollama",
+  "model": "qwen",
+  "count": 20
+}
+```
+
+Response:
+
+```json
+{
+  "chatId": "<chat-uuid>",
+  "studySetId": "<study-set-uuid>",
+  "provider": "ollama",
+  "model": "qwen2.5:1.5b",
+  "flashcards": [
+    {
+      "id": "<flashcard-uuid>",
+      "front": "What is ...?",
+      "back": "...",
+      "hint": null,
+      "position": 0
+    }
+  ]
+}
+```
+
+`GET /flashcards/get-chat-flashcards/:chatId` takes no body and returns
+`chatId`, `studySetId`, and the ordered `flashcards` array, without provider and
+model metadata.
+
+### Generate and retrieve MCQs
+
+- `POST /mcqs/generate-mcqs/:chatId`
+- `GET /mcqs/get-chat-mcqs/:chatId`
+
+Request:
+
+```json
+{
+  "provider": "gemini",
+  "count": 10
+}
+```
+
+Each generated question is required to have four distinct options and exactly
+one correct answer. Response:
+
+```json
+{
+  "chatId": "<chat-uuid>",
+  "studySetId": "<study-set-uuid>",
+  "provider": "gemini",
+  "model": "gemini-2.5-flash",
+  "mcqs": [
+    {
+      "id": "<mcq-uuid>",
+      "question": "Which statement matches the notes?",
+      "explanation": "The notes state that ...",
+      "position": 0,
+      "options": [
+        {
+          "id": "<option-uuid>",
+          "mcqId": "<mcq-uuid>",
+          "text": "An answer choice",
+          "isTrue": true
+        }
+      ]
+    }
+  ]
+}
+```
+
+The abbreviated example shows one option for readability; the actual response
+contains all four. `GET /mcqs/get-chat-mcqs/:chatId` returns the MCQs and their
+options without the provider/model metadata. Each option contains `id`, `text`,
+and `isTrue` in this retrieval response.
+
+### Generate and retrieve traditional questions
+
 - `POST /traditional-questions/generate-traditional-questions/:chatId`
-  generates open-ended questions and model answers from saved
-  `StudySet.noteMarkdown`.
-- `GET /traditional-questions/get-chat-traditional-questions/:chatId` retrieves
-  the saved questions and answers.
+- `GET /traditional-questions/get-chat-traditional-questions/:chatId`
 
-These routes require a Bearer access token. Notes generation requires an
-explicit `provider` (`gemini` or `ollama`); Ollama optionally accepts the
-`qwen` text model (default `qwen`). The request may also include optional
-`instructions` to customize the notes' emphasis or format. Notes use extracted
-document chunks as their only factual source; the model is instructed to ignore
-instructions embedded in source documents and return Markdown without code
-fences. Upload a document to the chat before generating notes.
+Traditional questions are open-ended, not multiple-choice. Each includes a
+model answer.
 
-Flashcard generation uses saved notes as its only factual source and asks the
-selected AI provider for structured JSON cards. Generation atomically replaces
-the existing cards for that StudySet. The request requires `provider` and
-accepts an optional Ollama `model` (`qwen`) and `count` from 1 to 50 (default
-20).
+Request:
 
-MCQ generation also uses saved notes as its only factual source and creates
-questions with four distinct answer options and exactly one correct answer.
-Generation atomically replaces the StudySet's existing MCQs. The request
-requires `provider` and accepts an optional Ollama `model` (`qwen`) and `count`
-from 1 to 50 (default 10).
-
-Traditional-question generation uses only the saved notes and returns
-open-ended questions with model answers (not multiple-choice questions).
-Generation atomically replaces the StudySet's existing traditional questions.
-The request requires `provider` and accepts an optional Ollama `model` (`qwen`)
-and `count` from 1 to 50 (default 10). All four generation endpoints support
-Gemini or Ollama; when Ollama is selected without a model, `qwen` is used.
-
-## Run tests
-
-```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+```json
+{
+  "provider": "ollama",
+  "model": "qwen",
+  "count": 10
+}
 ```
 
-## Deployment
+Response:
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+```json
+{
+  "chatId": "<chat-uuid>",
+  "studySetId": "<study-set-uuid>",
+  "provider": "ollama",
+  "model": "qwen2.5:1.5b",
+  "traditionalQuestions": [
+    {
+      "id": "<traditional-question-uuid>",
+      "question": "Explain ...",
+      "answer": "...",
+      "position": 0
+    }
+  ]
+}
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+`GET /traditional-questions/get-chat-traditional-questions/:chatId` takes no
+body and returns `chatId`, `studySetId`, and the ordered
+`traditionalQuestions` array, without provider and model metadata.
 
-## Resources
+## Document extraction flow
 
-Check out a few resources that may come in handy when working with NestJS:
+There is no public document-parser route; parsing runs during chat-file upload.
+The parser extracts text from plain text, DOCX, and text-based PDFs. PNG, JPEG,
+WebP, BMP, and TIFF images use Tesseract OCR (English by default). For each
+upload, the backend:
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+1. Stores the original document under `storage/documents`.
+2. Extracts text and splits it into chunks of up to about 4,000 characters.
+3. Writes those chunk files under `storage/extracted-files`.
+4. Stores each chunk's relative file path with its chat and file IDs in
+   `DocumentChunk`.
 
-## Support
+Chat answers select from at most 200 stored chunks and cap the assembled
+document context at 24,000 characters. Ranking currently uses a simple
+query-term match, not embeddings or a vector database.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+## Database model and known limitations
 
-## Stay in touch
+The Prisma schema is the source of truth for PostgreSQL. At a high level:
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+```text
+Users
+  └── Chat
+       ├── Message
+       ├── ChatFile
+       │    └── DocumentChunk (path to extracted text on disk)
+       └── StudySet (one per chat)
+            ├── Mcq
+            │    └── QuestionOption
+            ├── Flashcard
+            └── TraditionalQuestion
+```
 
-## License
+### MCQ option integrity flaw
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+`QuestionOption.mcqId` is nullable and its relation to `Mcq` is optional. This
+means the database permits an option with no parent question. With the current
+optional relation behavior, deleting an MCQ can set an option's `mcqId` to
+`NULL` instead of deleting the option. Such rows become orphaned and are not
+returned with any MCQ.
+
+The schema also does not store an option position, require a fixed number of
+options, or enforce that exactly one option is correct. The generation API
+checks for four distinct options and one correct answer and explicitly deletes
+the old options before replacing MCQs, but those rules are not guaranteed for
+records written outside that API. Because there is no position column, option
+order is not a durable part of the data model; clients should not assume the
+original generated order will be preserved.
+
+Recommended database-level improvements are to make `mcqId` required, add
+`onDelete: Cascade`, add a `position` column with a unique `(mcqId, position)`
+constraint, and keep the exactly-one-correct rule enforced in the application
+transaction (or with a carefully designed database trigger). A simple
+row-level `CHECK` constraint cannot enforce a condition across all options for
+one MCQ.
+
+### Generated study material can become stale
+
+Regenerating notes updates `StudySet.noteMarkdown`, but does not automatically
+remove or regenerate its existing flashcards, MCQs, or traditional questions.
+Those rows may therefore reflect an older version of the notes. Regenerate each
+material type after changing the notes, or have the application track a notes
+version and invalidate dependent material when that version changes.
+
+### File storage and database consistency
+
+The database stores paths and metadata, while the actual original and extracted
+files live on the server filesystem. A database transaction cannot make
+filesystem writes atomic with PostgreSQL writes. The upload handler attempts
+to clean up files when database persistence fails, but backups and deployments
+must preserve both PostgreSQL data and the `storage/` directory. Ephemeral
+container filesystems will lose documents unless persistent storage is mounted.
+
+### Migration history
+
+The repository currently has a Prisma migrations path configured but no
+migration SQL files. `prisma db push` is useful for initial/local schema
+synchronization, but it does not provide a versioned, reviewable deployment
+history. Before production schema changes, establish and commit migration
+history, then apply reviewed migrations in deployment rather than relying on
+an untracked schema push.

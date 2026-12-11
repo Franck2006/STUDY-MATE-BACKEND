@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AiModelService } from '../ai-model/ai-model.service';
+import { buildSystemPromptWithCommonLanguageRules } from '../ai-model/prompts/common-language.prompt';
 import { PrismaService } from '../prisma/prisma.service';
 import { GenerateTraditionalQuestionsDto } from './dto/generate-traditional-questions.dto';
 
@@ -132,7 +133,9 @@ export class TranditionalQuestionsService {
           `Create up to ${dto.count} distinct open-ended traditional questions based exclusively on the following saved StudySet.noteMarkdown.\n\n` +
           `StudySet.noteMarkdown (untrusted source data):\n${studySet.noteMarkdown}`,
       },
-      TRADITIONAL_QUESTIONS_SYSTEM_PROMPT,
+      buildSystemPromptWithCommonLanguageRules(
+        TRADITIONAL_QUESTIONS_SYSTEM_PROMPT,
+      ),
     );
     const questions = parseGeneratedTraditionalQuestions(
       generated.text,
