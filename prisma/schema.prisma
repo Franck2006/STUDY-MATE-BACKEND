@@ -1,0 +1,181 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Users {
+  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  first_name    String        @db.VarChar(100)
+  last_name     String        @db.VarChar(100)
+  email         String        @unique @db.VarChar(255)
+  password_hash String        @db.VarChar(255)
+  profile_image String?       @db.Text
+  is_active     Boolean       @default(true)
+  created_at    DateTime      @default(now()) @db.Timestamp(6)
+  updated_at    DateTime      @default(now()) @db.Timestamp(6)
+  chats         Chat[]
+  user_sessions UserSession[]
+
+  @@map("users")
+}
+
+model UserSession {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id            String    @db.Uuid
+  refresh_token_hash String    @unique @db.VarChar(255)
+  ip_address         String?   @db.VarChar(45)
+  user_agent         String?   @db.Text
+  expires_at         DateTime  @db.Timestamp(6)
+  revoked_at         DateTime? @db.Timestamp(6)
+  created_at         DateTime  @default(now()) @db.Timestamp(6)
+  user               Users     @relation(fields: [user_id], references: [id])
+
+  @@index([user_id])
+  @@index([expires_at])
+  @@map("user_sessions")
+}
+
+enum MessageRole {
+  user
+  assistant
+}
+
+enum InputType {
+  text
+  audio
+}
+
+model Chat {
+  id                     String   @id @default(uuid()) @db.Uuid
+  userId                 String   @map("user_id") @db.Uuid
+  title                  String   @default("New Study Chat") @db.VarChar(160)
+  isPinned               Boolean  @default(false) @map("is_pinned")
+  isDeleted              Boolean  @default(false) @map("is_deleted")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  conversationSummary    String?  @map("conversation_summary") @db.Text
+  summarizedMessageCount Int      @default(0) @map("summarized_message_count")
+
+  user     Users           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  files    ChatFile[]
+  chunks   DocumentChunk[]
+  messages Message[]
+  studySet StudySet?
+
+  @@index([userId, isDeleted, isPinned(sort: Desc), updatedAt(sort: Desc)], name: "idx_chats_user_active")
+  @@map("chats")
+}
+
+model ChatFile {
+  id         String   @id @default(uuid()) @db.Uuid
+  chatId     String   @map("chat_id") @db.Uuid
+  fileName   String   @map("file_name") @db.VarChar(255)
+  storageUrl String   @map("storage_url")
+  mimeType   String?  @map("mime_type") @db.VarChar(100)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  chat   Chat            @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  chunks DocumentChunk[]
+
+  @@index([chatId], name: "idx_chat_files_chat")
+  @@map("chat_files")
+}
+
+model DocumentChunk {
+  id           BigInt   @id @default(autoincrement())
+  chatId       String   @map("chat_id") @db.Uuid
+  fileId       String   @map("file_id") @db.Uuid
+  textFilePath String   @map("text_file_path") @db.Text
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  chat Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  file ChatFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([chatId], name: "idx_chunks_chat")
+  @@map("document_chunks")
+}
+
+model Message {
+  id        String      @id @default(uuid()) @db.Uuid
+  chatId    String      @map("chat_id") @db.Uuid
+  role      MessageRole
+  inputType InputType   @default(text) @map("input_type")
+  content   String
+  audioUrl  String?     @map("audio_url")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([chatId, createdAt(sort: Asc)], name: "idx_messages_chat_time")
+  @@map("messages")
+}
+
+model StudySet {
+  id           String   @id @default(uuid()) @db.Uuid
+  chatId       String   @unique @map("chat_id") @db.Uuid
+  noteMarkdown String   @map("note_markdown")
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  chat                 Chat                  @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  mcqs                 Mcq[]
+  traditionalQuestions TraditionalQuestion[]
+  flashcards           Flashcard[]
+
+  @@map("study_sets")
+}
+
+model Mcq {
+  id          String           @id @default(uuid()) @db.Uuid
+  studySetId  String           @map("study_set_id") @db.Uuid
+  question    String
+  options     QuestionOption[]
+  explanation String?
+  position    Int              @default(0)
+
+  studySet StudySet @relation(fields: [studySetId], references: [id], onDelete: Cascade)
+
+  @@index([studySetId, position], name: "idx_mcqs_study_set_pos")
+  @@map("mcqs")
+}
+
+model QuestionOption {
+  id     String  @id @default(uuid()) @db.Uuid
+  isTrue Boolean
+  text   String
+  mcq    Mcq?    @relation(fields: [mcqId], references: [id])
+  mcqId  String? @db.Uuid
+
+  @@map("question_option")
+}
+
+model TraditionalQuestion {
+  id         String @id @default(uuid()) @db.Uuid
+  studySetId String @map("study_set_id") @db.Uuid
+  question   String
+  answer     String
+  position   Int    @default(0)
+
+  studySet StudySet @relation(fields: [studySetId], references: [id], onDelete: Cascade)
+
+  @@index([studySetId, position], name: "idx_trad_questions_study_set_pos")
+  @@map("traditional_questions")
+}
+
+model Flashcard {
+  id         String  @id @default(uuid()) @db.Uuid
+  studySetId String  @map("study_set_id") @db.Uuid
+  front      String
+  back       String
+  hint       String?
+  position   Int     @default(0)
+
+  studySet StudySet @relation(fields: [studySetId], references: [id], onDelete: Cascade)
+
+  @@index([studySetId, position], name: "idx_flashcards_study_set_pos")
+  @@map("flashcards")
+}
