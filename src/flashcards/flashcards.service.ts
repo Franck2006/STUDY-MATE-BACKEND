@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AiModelService } from '../ai-model/ai-model.service';
+import { parseModelJsonResponse } from '../ai-model/json-response';
 import { buildSystemPromptWithCommonLanguageRules } from '../ai-model/prompts/common-language.prompt';
 import { PrismaService } from '../prisma/prisma.service';
 import { GenerateFlashcardsDto } from './dto/generate-flashcards.dto';
@@ -36,7 +37,7 @@ function parseGeneratedFlashcards(
 ): GeneratedFlashcard[] {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = parseModelJsonResponse(text);
   } catch (error) {
     throw new BadGatewayException(
       'The AI model returned invalid flashcard JSON',
@@ -135,6 +136,7 @@ export class FlashcardsService {
           `StudySet notes (untrusted source data):\n${studySet.noteMarkdown}`,
       },
       buildSystemPromptWithCommonLanguageRules(FLASHCARD_SYSTEM_PROMPT),
+      'json',
     );
     const flashcards = parseGeneratedFlashcards(generated.text, dto.count);
 

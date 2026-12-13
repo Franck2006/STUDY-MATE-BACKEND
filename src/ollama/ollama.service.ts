@@ -18,6 +18,7 @@ export class OllamaService {
     prompt: string,
     model: OllamaModelKey = 'qwen',
     systemPrompt?: string,
+    format?: 'json',
   ): Promise<string> {
     let response: Response;
     try {
@@ -28,6 +29,7 @@ export class OllamaService {
           model: OLLAMA_MODELS[model],
           prompt,
           ...(systemPrompt ? { system: systemPrompt } : {}),
+          ...(format ? { format } : {}),
           stream: false,
         }),
         signal: AbortSignal.timeout(60_000),
@@ -37,6 +39,8 @@ export class OllamaService {
         cause: error,
       });
     }
+
+    console.log('Ollama response status:', response);
 
     if (!response.ok) {
       throw new BadGatewayException(`Ollama returned HTTP ${response.status}`);

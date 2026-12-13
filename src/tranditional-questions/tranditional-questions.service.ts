@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AiModelService } from '../ai-model/ai-model.service';
+import { parseModelJsonResponse } from '../ai-model/json-response';
 import { buildSystemPromptWithCommonLanguageRules } from '../ai-model/prompts/common-language.prompt';
 import { PrismaService } from '../prisma/prisma.service';
 import { GenerateTraditionalQuestionsDto } from './dto/generate-traditional-questions.dto';
@@ -36,7 +37,7 @@ function parseGeneratedTraditionalQuestions(
 ): GeneratedTraditionalQuestion[] {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = parseModelJsonResponse(text);
   } catch (error) {
     throw new BadGatewayException(
       'The AI model returned invalid traditional-question JSON',
@@ -136,6 +137,7 @@ export class TranditionalQuestionsService {
       buildSystemPromptWithCommonLanguageRules(
         TRADITIONAL_QUESTIONS_SYSTEM_PROMPT,
       ),
+      'json',
     );
     const questions = parseGeneratedTraditionalQuestions(
       generated.text,

@@ -22,7 +22,7 @@ export class AiModelService {
     };
   }
 
-  async generate(dto: GenerateAiDto, systemPrompt?: string) {
+  async generate(dto: GenerateAiDto, systemPrompt?: string, format?: 'json') {
     if (dto.provider === 'gemini') {
       return {
         provider: dto.provider,
@@ -39,6 +39,7 @@ export class AiModelService {
         dto.prompt,
         modelKey,
         systemPrompt,
+        format,
       ),
     };
   }

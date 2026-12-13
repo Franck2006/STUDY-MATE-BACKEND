@@ -234,6 +234,10 @@ another audio task, include a `prompt` field. Response:
 }
 ```
 
+Ollama-backed structured generation (flashcards, MCQs, and traditional
+questions) requests JSON output from Ollama and accepts a response wrapped in a
+Markdown JSON code fence as a fallback.
+
 ## Chats, messages, and files
 
 All routes in this section require a Bearer access token and enforce chat

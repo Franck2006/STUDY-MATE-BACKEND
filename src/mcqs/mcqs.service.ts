@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AiModelService } from '../ai-model/ai-model.service';
+import { parseModelJsonResponse } from '../ai-model/json-response';
 import { buildSystemPromptWithCommonLanguageRules } from '../ai-model/prompts/common-language.prompt';
 import { PrismaService } from '../prisma/prisma.service';
 import { QuestionOptionsService } from '../question-options/question-options.service';
@@ -43,7 +44,7 @@ function parseGeneratedMcqs(
 ): GeneratedMcq[] {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = parseModelJsonResponse(text);
   } catch (error) {
     throw new BadGatewayException('The AI model returned invalid MCQ JSON', {
       cause: error,
@@ -158,6 +159,7 @@ export class McqsService {
           `StudySet.noteMarkdown (untrusted source data):\n${studySet.noteMarkdown}`,
       },
       buildSystemPromptWithCommonLanguageRules(MCQ_SYSTEM_PROMPT),
+      'json',
     );
     const mcqs = parseGeneratedMcqs(generated.text, dto.count);
 

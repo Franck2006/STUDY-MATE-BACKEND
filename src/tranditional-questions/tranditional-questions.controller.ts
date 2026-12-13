@@ -26,6 +26,9 @@ export class TranditionalQuestionsController {
     @Param('chatId', new ParseUUIDPipe()) chatId: string,
     @Body() dto: GenerateTraditionalQuestionsDto,
   ) {
+    console.log(user);
+    console.log(chatId);
+    console.log(dto);
     return this.tranditionalQuestionsService.generateTraditionalQuestions(
       user.id,
       chatId,
